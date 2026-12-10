@@ -1,0 +1,21 @@
+diff --git a/web/azahar_romfs.js b/web/azahar_romfs.js
+--- a/web/azahar_romfs.js
++++ b/web/azahar_romfs.js
+@@ -242,7 +242,19 @@
+         }
+         const direct = await startReader(blob, 'direct');
+-        if (blob.size === 0 || direct.probe() !== null) return direct;
++        if (blob.size === 0) return direct;
++        if (direct.probe() !== null) {
++            try {
++                // A 64 KiB head probe is insufficient: cloud/FUSE-backed
++                // files and browser blobs can become unreadable in later
++                // regions. Verify a tail read before trusting direct reads.
++                direct.readRange(Math.max(0, blob.size - (64 << 10)), 64 << 10);
++                return direct;
++            } catch (_) {
++                direct.worker.terminate();
++                return startReader(blob, 'staged', onProgress);
++            }
++        }
+*** End Patch
