@@ -5,8 +5,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { Worker: ThreadWorker } = require('node:worker_threads');
 
-class TestFile extends Blob {}
-
 const workerSource = `
     const { parentPort } = require('node:worker_threads');
     parentPort.on('message', async ({ mode, blob, control, offsetBox, data }) => {
@@ -75,7 +73,6 @@ async function main() {
             Worker: TestWorker,
             navigator,
             Blob,
-            File: TestFile,
             URL,
             SharedArrayBuffer,
             Int32Array,
@@ -90,7 +87,7 @@ async function main() {
     );
 
     const contents = Uint8Array.from({ length: 128 << 10 }, (_, index) => index % 251);
-    const file = new TestFile([contents]);
+    const file = new Blob([contents]);
     let node;
     const FS = {
         mkdirTree() {},

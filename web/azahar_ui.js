@@ -1535,10 +1535,9 @@ void main() { frag_color = vec4(1.0); }`);
             if (romData) {
                 if (romData instanceof Blob && window.AzaharRomFS) {
                     try {
-                        const pickedFile = typeof File !== 'undefined' && romData instanceof File;
                         await window.AzaharRomFS.mount(wasmModule.FS, romPath, romData, {
-                            preferStaged: pickedFile || shouldStageRom(),
-                            requireStaged: pickedFile || isChromeOS,
+                            preferStaged: true,
+                            requireStaged: true,
                             onProgress: fraction => {
                                 setStatus(`Copying ROM into browser storage (${Math.round(fraction * 100)}%)...`);
                                 showProgress(fraction * 100);
@@ -2345,6 +2344,7 @@ void main() { frag_color = vec4(1.0); }`);
 
     // ── Auto-init on page load ───────────────────────────────────
     log('Azahar Web UI ready.');
+    log(`Build: ${build || 'unstamped'}`);
     setStatus('Loading WASM module...');
     showProgress(null);
     void initializeSaveStateStorage();
