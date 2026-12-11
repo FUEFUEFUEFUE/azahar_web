@@ -1535,9 +1535,10 @@ void main() { frag_color = vec4(1.0); }`);
             if (romData) {
                 if (romData instanceof Blob && window.AzaharRomFS) {
                     try {
+                        const pickedFile = typeof File !== 'undefined' && romData instanceof File;
                         await window.AzaharRomFS.mount(wasmModule.FS, romPath, romData, {
-                            preferStaged: shouldStageRom(),
-                            requireStaged: isChromeOS,
+                            preferStaged: pickedFile || shouldStageRom(),
+                            requireStaged: pickedFile || isChromeOS,
                             onProgress: fraction => {
                                 setStatus(`Copying ROM into browser storage (${Math.round(fraction * 100)}%)...`);
                                 showProgress(fraction * 100);
