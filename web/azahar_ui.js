@@ -11,6 +11,8 @@
     const isWebGL2Artifact = webConfig.renderer === 'webgl2';
     const artifactName = webConfig.artifact || (isWebGL2Artifact ? 'azahar_webgl2' : 'azahar');
     const softwareFallbackUrl = webConfig.softwareFallbackUrl || 'index.html';
+    const isChromeOS = /\bCrOS\b/.test(navigator.userAgent) ||
+        navigator.userAgentData?.platform === 'Chrome OS';
     // The deploy stamps its commit on every script a page loads (?v=, see .github/workflows/
     // pages.yml), so a page never runs another deploy's scripts out of the browser's cache
     // (GitHub Pages lets one keep a file for 10 minutes). The engine's files carry it too.
@@ -1179,9 +1181,6 @@ void main() { frag_color = vec4(1.0); }`);
     // ROMs are copied into browser storage first there. Elsewhere this starts
     // only after a read actually failed. `?romStaging=0|1` overrides both.
     const ROM_STAGING_KEY = 'azahar-rom-staging';
-    const isChromeOS = /\bCrOS\b/.test(navigator.userAgent) ||
-        navigator.userAgentData?.platform === 'Chrome OS';
-
     function shouldStageRom() {
         const forced = new URLSearchParams(location.search).get('romStaging');
         if (forced === '0' || forced === '1') return forced === '1';
@@ -1383,13 +1382,17 @@ void main() { frag_color = vec4(1.0); }`);
                 window.location.hostname === 'localhost' ||
                 window.location.hostname === '127.0.0.1');
         if (!canUseServiceWorker) {
-            throw new Error('This server is missing COOP/COEP headers. Use serve_web.bat or HTTPS with coi-serviceworker.js.');
+            throw new Error(isChromeOS ?
+                'This Chromebook needs the hosted HTTPS page to enable threaded WebAssembly. Open the official HTTPS site in Chrome.' :
+                'This server is missing COOP/COEP headers. Use serve_web.bat or HTTPS with coi-serviceworker.js.');
         }
 
         let attemptedReload = false;
         try { attemptedReload = sessionStorage.getItem('azahar-coi-reload') === '1'; } catch (_) {}
         if (attemptedReload) {
-            throw new Error('Browser isolation is unavailable after reload. Serve web/ with COOP: same-origin and COEP: require-corp.');
+            throw new Error(isChromeOS ?
+                'This Chromebook did not enable threaded WebAssembly after reload. The school browser policy may block service workers or site storage; ask the administrator to allow them for this site.' :
+                'Browser isolation is unavailable after reload. Serve web/ with COOP: same-origin and COEP: require-corp.');
         }
 
         try {
@@ -1401,7 +1404,9 @@ void main() { frag_color = vec4(1.0); }`);
             window.location.reload();
             await new Promise(() => {});
         } catch (error) {
-            throw new Error(`Unable to enable browser isolation: ${error.message}`);
+            throw new Error(isChromeOS ?
+                `Unable to enable threaded WebAssembly on this Chromebook: ${error.message}. The school browser policy may block service workers or site storage.` :
+                `Unable to enable browser isolation: ${error.message}`);
         }
     }
 
@@ -1532,9 +1537,14 @@ void main() { frag_color = vec4(1.0); }`);
                     try {
                         await window.AzaharRomFS.mount(wasmModule.FS, romPath, romData, {
                             preferStaged: shouldStageRom(),
+                            requireStaged: isChromeOS,
                             onProgress: fraction => {
                                 setStatus(`Copying ROM into browser storage (${Math.round(fraction * 100)}%)...`);
                                 showProgress(fraction * 100);
+                            },
+                            onWarning: message => {
+                                log(`WARN: ${message}` +
+                                    (isChromeOS ? ' If the game cannot read it, copy the ROM to Downloads and select it there.' : ''));
                             },
                         });
                         log(`ROM mounted lazily: ${romPath} (${romData.size} bytes` +

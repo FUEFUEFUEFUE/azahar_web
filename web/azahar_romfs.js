@@ -211,7 +211,13 @@
                         stagedName: stagingName,
                         control,
                         readRange: (offset, length) => request(offset, length),
-                        probe: () => request(0, Math.min(blob.size, 64 << 10), PROBE_TIMEOUT_MS),
+                        probe: () => {
+                            const length = Math.min(blob.size, 64 << 10);
+                            if (request(0, length, PROBE_TIMEOUT_MS) === null) return null;
+                            const tailOffset = Math.max(0, blob.size - length);
+                            if (tailOffset === 0) return true;
+                            return request(tailOffset, length, PROBE_TIMEOUT_MS);
+                        },
                     });
                 }
             };
@@ -231,21 +237,39 @@
     // frames into Run. A staged copy is read from the browser's own storage.
     // Only picked Files are staged: library titles already live in private
     // storage, and files too large for the free quota are read directly.
-    async function openReader(blob, onProgress, preferStaged) {
-        if (preferStaged && blob.size > 0 && typeof File !== 'undefined' && blob instanceof File &&
-            !storeFiles.has(blob) && navigator.storage?.getDirectory && await hasRoomFor(blob.size)) {
-            try {
-                await stagedCopyRemoval;
-                return await startReader(blob, 'staged', onProgress);
-            } catch (error) {
-                console.warn(`ROM staging failed (${error.message}); reading the file directly.`);
+    async function openReader(blob, onProgress, preferStaged, onWarning, requireStaged) {
+        if (preferStaged && blob.size > 0 && !storeFiles.has(blob)) {
+            if (!navigator.storage?.getDirectory) {
+                const message = 'Private browser storage is unavailable.';
+                if (requireStaged) throw new Error(message);
+                onWarning?.(`${message} Reading the selected file directly.`);
+            } else if (!requireStaged && !await hasRoomFor(blob.size)) {
+                onWarning?.('Not enough free browser storage to copy the ROM; reading the selected file directly.');
+            } else {
+                try {
+                    await stagedCopyRemoval;
+                    return await startReader(blob, 'staged', onProgress);
+                } catch (error) {
+                    const message = `ROM staging failed: ${error.message}`;
+                    if (requireStaged) {
+                        throw new Error(`${message}. Free browser storage and select the ROM again.`);
+                    }
+                    console.warn(message);
+                    onWarning?.(`${message}; reading the selected file directly.`);
+                }
             }
         }
         const direct = await startReader(blob, 'direct');
-        if (blob.size === 0 || direct.probe() !== null) return direct;
-        // The probe read is still pending; discard the worker and its buffers.
+        let probeError = null;
+        try {
+            if (blob.size === 0 || direct.probe() !== null) return direct;
+        } catch (error) {
+            probeError = error;
+        }
+        // A timed-out probe may still be pending; discard its worker and buffers.
         direct.worker.terminate();
         if (!navigator.storage?.getDirectory) {
+            if (probeError) throw probeError;
             throw new Error('This browser cannot read the ROM file while the game runs.');
         }
         // Removing the previous title's copy must finish before this one is
@@ -336,7 +360,8 @@
     // staged in browser storage first (WebKit, or options.preferStaged).
     async function mount(FS, path, blob, options = {}) {
         unmount(FS, path);
-        const reader = await openReader(blob, options.onProgress, options.preferStaged);
+        const reader = await openReader(blob, options.onProgress, options.preferStaged,
+            options.onWarning, options.requireStaged);
         const contents = createBlockCache(blob.size, reader.readRange);
 
         const slash = path.lastIndexOf('/');

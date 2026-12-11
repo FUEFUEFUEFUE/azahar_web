@@ -19,6 +19,19 @@ serve_web.bat
 
 Open `http://localhost:8765` in Chrome, then load a **decrypted** `.3ds` ROM file.
 
+### Use on a school Chromebook
+
+Open [Azahar Web](https://fuefuefuefue.github.io/azahar_web/) over HTTPS in
+Chrome; no Linux environment, Node.js, or extension is needed. The first visit
+may reload once to enable the browser
+isolation required by threaded WebAssembly. Choose your own decrypted ROM from
+**Files → Downloads**. ChromeOS copies picked files into browser storage when
+space permits, so leave at least the ROM's size plus about 256 MiB free. If a
+ROM is in Google Drive or on USB, copy it to Downloads first. If startup reports
+that threaded WebAssembly could not be enabled, the managed browser may block
+service workers or site storage; only the school administrator can change that
+policy.
+
 ### Play Together on One Device
 
 **Local Play → 👥 Play together on this device** (or open `split.html`) gives
